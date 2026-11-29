@@ -202,6 +202,19 @@
       </div>
       <p class="muted small">When these follow the device, the theme matches its light or dark mode, and animations stop if it is set to reduce motion.</p>
     </div></div>
+    <div class="section-head"><h3>Alerts</h3></div>
+    <div class="panel"><div class="panel-body">
+      <div class="setting">
+        <label for="alerts-cresset">Copy alerts to Cresset</label>
+        <select id="alerts-cresset" disabled>
+          <option value="off">Off</option>
+          <option value="both">Also copy to Cresset</option>
+        </select>
+      </div>
+      <p class="muted small">Off sends approval prompts and the daily digest to Telegram and the digest email only. On also posts a copy of each approval prompt and of the daily digest to Cresset, and the Telegram messages and email stay the same.</p>
+      <p class="muted small" id="alerts-unconfigured" hidden>The Cresset address and key are not set on the server, so turning this on sends nothing yet.</p>
+      <p class="load-error small" id="alerts-error" role="alert" hidden></p>
+    </div></div>
     <div class="section-head"><h3>This device</h3></div>
     <div class="panel"><div class="panel-body">
       <dl class="facts" id="device-facts"></dl>
