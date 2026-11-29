@@ -132,8 +132,10 @@ class AppTests(unittest.TestCase):
         app.dedup_store = IngestDedupStore(self.temp_dir / "ingest_dedup.json")
         app.training_store = TrainingStore(self.temp_dir / "training_rows.json")
         app.mail_delivery.DELIVER_ACCEPTED_MAIL = False
+        app.pipeline_outage.reset()
 
     def tearDown(self):
+        app.pipeline_outage.reset()
         app.policy_store = self.original_store
         app.classifier = self.original_classifier
         app.judge = self.original_judge
@@ -431,6 +433,31 @@ RULE_MATCH: NONE"""))
         )
         self.assertFalse(body["ok"])
         self.assertEqual(app.notifier.send.await_count, 1)
+
+    def test_classifier_outage_alerts_once_across_retries_then_reports_recovery(self):
+        import httpx
+        app.notifier = SimpleNamespace(send=AsyncMock())
+        app.classifier = SimpleNamespace(
+            check=AsyncMock(side_effect=httpx.ConnectError("All connection attempts failed"))
+        )
+        for _ in range(4):
+            asyncio.run(app.ingest(FakeRequest(self._payload()), "test-secret"))
+        self.assertEqual(app.notifier.send.await_count, 1)
+        self.assertIn("pipeline error", app.notifier.send.await_args_list[0].args[0])
+
+        app.classifier = SimpleNamespace(
+            check=AsyncMock(return_value={"label": "SAFE", "score": 0.01})
+        )
+        app.judge = SimpleNamespace(ask=AsyncMock(return_value="""VERDICT: LEGIT
+DISPOSITION: 250
+CATEGORY: OTHER
+ALERT: NONE
+REASONING: Ordinary mail.
+RULE_MATCH: NONE"""))
+        response = asyncio.run(app.ingest(FakeRequest(self._payload()), "test-secret"))
+        self.assertEqual(response.status_code, 250)
+        self.assertEqual(app.notifier.send.await_count, 2)
+        self.assertIn("working again", app.notifier.send.await_args_list[1].args[0])
 
     def test_accepted_message_never_pages_telegram_even_if_the_judge_wants_to(self):
         app.classifier = SimpleNamespace(

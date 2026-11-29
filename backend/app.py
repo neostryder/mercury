@@ -22,6 +22,7 @@ import digest
 import event_log
 import gandalf_relay
 import juhandu_bridge
+import pipeline_outage
 import relay_health
 import laya_shadow
 import mail_delivery
@@ -2588,6 +2589,12 @@ async def ingest(request: Request, x_mercury_secret: str | None = Header(None)):
         # even one arriving moments later - replays this exact outcome
         # instead of re-running the classifier, judge, and delivery steps.
         dedup_store.record(dedup_key, int(enforced_disposition), response_content)
+        recovered = pipeline_outage.note_success()
+        if recovered:
+            try:
+                await notifier.send(recovered)
+            except Exception:
+                pass
         return JSONResponse(status_code=int(enforced_disposition), content=response_content)
     except Exception as exc:
         # The pipeline itself failed (classifier down, model call failed, etc).
@@ -2613,15 +2620,24 @@ async def ingest(request: Request, x_mercury_secret: str | None = Header(None)):
                 dedup_store.release(dedup_key)
             if _custody_required():
                 status = 421
-        alert = (
-            "\U0001f6a8 Mercury pipeline error\n"
-            f"Subject: {subject}\n"
-            f"{type(exc).__name__}: {exc}"
-        )
-        try:
-            await notifier.send(alert[:4000])
-        except Exception:
-            pass
+        # One alert per outage: the mail host retries each message several
+        # times, and every retry fails the same way until the service is back
+        # (see pipeline_outage.py). Each failure is still logged.
+        outage_note = pipeline_outage.note_failure(exc)
+        logging.getLogger(__name__).warning(
+            "pipeline error (%s: %s); mail host will retry: %s",
+            type(exc).__name__, exc, status == 421)
+        if outage_note:
+            alert = (
+                "\U0001f6a8 Mercury pipeline error\n"
+                f"Subject: {subject}\n"
+                f"{type(exc).__name__}: {exc}\n"
+                f"{outage_note} Further failures of this kind stay quiet until it recovers."
+            )
+            try:
+                await notifier.send(alert[:4000])
+            except Exception:
+                pass
         return JSONResponse(status_code=status, content={"ok": False, "error": str(exc)})
 
 
