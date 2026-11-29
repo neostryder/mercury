@@ -1,12 +1,12 @@
 // The service worker keeps the page itself, never mail data. Every /dashboard/api
 // call goes to the network untouched; what the page remembers of the last summary
 // (counts only) lives in its own storage, not here.
-const VERSION = 'f4d4f5217d';
+const VERSION = '3e2b394058';
 const CACHE = 'mercury-shell-' + VERSION;
 const SHELL = [
   "/",
-  "/app.94992e090d.js",
   "/app.d97fa2809d.css",
+  "/app.f8a8d1fb3d.js",
   "/favicon.png",
   "/fonts/alegreya-sans-latin-400-normal.woff2",
   "/fonts/alegreya-sans-latin-500-normal.woff2",

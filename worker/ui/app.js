@@ -967,9 +967,53 @@ byId('audit-chips').addEventListener('click', function (e) {
   loadView();
 });
 
+// ---- alerts setting (the Cresset copy) ----
+var alertsSaved = 'off';
+function showAlertsError(text) {
+  var el = byId('alerts-error');
+  el.textContent = text;
+  el.hidden = !text;
+}
+async function loadAlertSettings() {
+  var select = byId('alerts-cresset');
+  var data;
+  try {
+    data = await fetchJson('/dashboard/api/settings/alerts');
+  } catch (err) {
+    select.disabled = true;
+    showAlertsError('Could not load the alert setting: ' + (err.message || err));
+    return;
+  }
+  showAlertsError('');
+  alertsSaved = data.cresset === 'both' ? 'both' : 'off';
+  select.value = alertsSaved;
+  select.disabled = false;
+  byId('alerts-unconfigured').hidden = data.configured !== false;
+}
+byId('alerts-cresset').addEventListener('change', async function (e) {
+  var select = e.target;
+  var wanted = select.value;
+  select.disabled = true;
+  try {
+    await fetchJson('/dashboard/api/settings/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cresset: wanted }),
+    });
+    alertsSaved = wanted;
+    showAlertsError('');
+    toast(wanted === 'both' ? 'Saved. Cresset copies are on.' : 'Saved. Cresset copies are off.');
+  } catch (err) {
+    select.value = alertsSaved;
+    showAlertsError('The change was not saved, and the select is back at the last saved value: ' + (err.message || err));
+  }
+  select.disabled = false;
+});
+
 // ---- loading and refresh ----
 function loadView() {
   loadHealth();
+  if (state.view === 'system') loadAlertSettings();
   if (state.view === 'overview') { loadSummary(); loadAttention(); loadRecent(); loadTrends(); }
   else if (state.view === 'activity') loadMessages();
   else if (state.view === 'policy') loadFilteringPolicy();
