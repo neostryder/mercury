@@ -2589,8 +2589,10 @@ async def ingest(request: Request, x_mercury_secret: str | None = Header(None)):
         # even one arriving moments later - replays this exact outcome
         # instead of re-running the classifier, judge, and delivery steps.
         dedup_store.record(dedup_key, int(enforced_disposition), response_content)
-        recovered = pipeline_outage.note_success()
-        if recovered:
+        recoveries = [pipeline_outage.note_success()]
+        if delivered:
+            recoveries.append(pipeline_outage.note_delivery_success())
+        for recovered in filter(None, recoveries):
             try:
                 await notifier.send(recovered)
             except Exception:
@@ -2718,11 +2720,19 @@ async def _run_custom_action(
 
 
 async def _alert_undelivered(subject: str, delivery_result: str) -> None:
+    """One alert per mail host outage: while the host's IMAP server is stalled,
+    every retry of every held message fails the same way, so only the first
+    failure (and a reminder every few hours) sends a page, and the recovery is
+    announced once a delivery goes through (see pipeline_outage.py)."""
+    note = pipeline_outage.note_failure_kind(pipeline_outage.DELIVERY_KIND)
+    if not note:
+        return
     alert = (
         "\U0001f6a8 Mercury could not deliver an accepted message\n"
         f"Subject: {subject}\n"
         f"{delivery_result}\n"
-        "The mail host was told 421 and will retry."
+        f"{note} The mail host was told 421 and will retry. "
+        "Further failures stay quiet until it recovers."
     )
     try:
         await notifier.send(alert[:4000])
@@ -2779,6 +2789,12 @@ async def _redeliver(
             await _run_custom_action(custom_action, delivery_result, action_content)
         except Exception:
             pass
+        recovered = pipeline_outage.note_delivery_success()
+        if recovered:
+            try:
+                await notifier.send(recovered)
+            except Exception:
+                pass
         return JSONResponse(status_code=250, content=content)
     dedup_store.record_undelivered(dedup_key, verdict, category)
     await _alert_undelivered(subject, delivery_result)
