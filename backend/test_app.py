@@ -79,6 +79,7 @@ except ModuleNotFoundError:
     sys.modules["httpx"] = httpx_stub
 
 import app
+import pipeline_outage
 from approvals import ApprovalStore
 from providers.judge import JudgeNoAnswer, JudgeReportedError
 from credential_prompts import CredentialPromptStore
@@ -680,6 +681,32 @@ RULE_MATCH: A concrete scam condition"""
         self.assertEqual(len(deliveries), 2)
         # The first failure was followed by a delivery, so nothing paged.
         app.notifier.send.assert_not_awaited()
+
+    def test_a_stalled_mail_host_pages_once_and_the_recovery_is_announced_once(self):
+        self._whitelisted_delivery_setup()
+        pipeline_outage.reset()
+        self.addCleanup(pipeline_outage.reset)
+        results = iter(["failed: TimeoutError: timed out"] * 5 + ["delivered to INBOX"])
+
+        def deliver(*args, **kwargs):
+            return next(results)
+
+        with (
+            patch.object(app.mail_delivery, "deliver_accepted_message", side_effect=deliver),
+            patch.object(app.event_log, "log_event"),
+            patch.object(app, "DELIVERY_SETTLE_SECONDS", 0),
+        ):
+            statuses = [
+                asyncio.run(app.ingest(FakeRequest(self._payload()), "test-secret")).status_code
+                for _ in range(6)
+            ]
+
+        # One first attempt, four failed retries, then a delivery.
+        self.assertEqual(statuses, [421, 421, 421, 421, 421, 250])
+        sent = [call.args[0] for call in app.notifier.send.await_args_list]
+        self.assertEqual(len(sent), 2)
+        self.assertIn("could not deliver", sent[0])
+        self.assertIn("delivering mail again", sent[1])
 
     def test_a_proposal_asks_the_judge_once_more_after_a_gateway_failure(self):
         import httpx
