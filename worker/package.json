@@ -7,8 +7,8 @@
     "tail": "wrangler tail"
   },
   "devDependencies": {
-    "@fontsource-variable/fraunces": "^6.0.0",
-    "@fontsource/alegreya-sans": "^6.0.0",
+    "@fontsource-variable/fraunces": "^6.0.1",
+    "@fontsource/alegreya-sans": "^6.0.1",
     "wrangler": "^4.177.0"
   }
 }
