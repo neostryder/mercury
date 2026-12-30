@@ -12,6 +12,8 @@
 
 ### Changed
 
+- [Visible] [Pipeline] **Daily digest email can now be turned off independently of the configured Cresset digest; it remains on by default.**
+
 - [Visible] [Pipeline] **When the guard strips the whole insights paragraph, the digest now shows "This window's figures are in the breakdown tables below." in place of a paragraph of raw counts.** The old fallback repeated the message, bounce, and action counts already shown in the stat cards and breakdown tables, and it skipped the guard. The new text names no figure or comparison and goes through the same guard, and a violation in it is logged as a warning. The "ran ahead of" matcher now covers run, runs, ran, and running and requires a counter such as messages, bounces, or rules as its object, so "ahead of schedule" stays in the email.
 
 ### Fixed

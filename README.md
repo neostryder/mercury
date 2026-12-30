@@ -348,6 +348,8 @@ sent once a day rather than requiring a visit to check it. See
 signed, installable build of the Thunderbird extension rather than a
 temporary/unpacked one).
 
+Set `MERCURY_DIGEST_EMAIL_ENABLED` to `false` to stop sending the daily digest by email while keeping the configured Cresset digest; it defaults to `true`.
+
 ## Repository layout
 
 - `worker/` - the Cloudflare Worker gate. See its own comments and
