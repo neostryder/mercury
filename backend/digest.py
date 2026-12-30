@@ -60,6 +60,7 @@ CF_ACCESS_CLIENT_ID = _access_credential("MERCURY_DIGEST_ID")
 CF_ACCESS_CLIENT_SECRET = _access_credential("MERCURY_DIGEST_SECRET")
 SMTP_USER = os.environ.get("MERCURY_DIGEST_SMTP_USER")
 SMTP_PASSWORD = os.environ.get("MERCURY_DIGEST_SMTP_PASSWORD")
+DIGEST_EMAIL_ENABLED = os.environ.get("MERCURY_DIGEST_EMAIL_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 
 SMTP_HOST = "smtp.forwardemail.net"
 SMTP_PORT = 465
@@ -87,9 +88,9 @@ def _digest_enabled() -> tuple[bool, str]:
         missing.append("MERCURY_DIGEST_ID")
     if not CF_ACCESS_CLIENT_SECRET:
         missing.append("MERCURY_DIGEST_SECRET")
-    if not SMTP_USER:
+    if DIGEST_EMAIL_ENABLED and not SMTP_USER:
         missing.append("MERCURY_DIGEST_SMTP_USER")
-    if not SMTP_PASSWORD:
+    if DIGEST_EMAIL_ENABLED and not SMTP_PASSWORD:
         missing.append("MERCURY_DIGEST_SMTP_PASSWORD")
     if missing:
         return False, "not set: " + ", ".join(missing)
@@ -1077,7 +1078,8 @@ async def run_digest_once(judge: Judge) -> None:
     insights = await build_insights(stats, judge)
     html_body = render_html(stats, insights)
     subject = f"Mercury daily digest - {stats['generated_at'].strftime('%B %d, %Y')}"
-    await asyncio.to_thread(send_email, subject, html_body)
+    if DIGEST_EMAIL_ENABLED:
+        await asyncio.to_thread(send_email, subject, html_body)
     await cresset_mirror.send_digest(
         subject, html_body, stats["generated_at"].strftime("%Y-%m-%d")
     )

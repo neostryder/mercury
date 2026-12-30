@@ -151,9 +151,23 @@ class LinkFilterTests(unittest.TestCase):
 
 
 class DigestDeliveryTests(unittest.TestCase):
-    def test_cresset_mode_keeps_smtp_as_the_primary_digest_delivery(self):
+    def test_daily_digest_can_still_send_email_when_enabled(self):
+        stats = {"generated_at": datetime(2026, 11, 19, tzinfo=timezone.utc)}
+        with (
+            patch.object(digest, "gather_stats", AsyncMock(return_value=stats)),
+            patch.object(digest, "build_insights", AsyncMock(return_value="All quiet.")),
+            patch.object(digest, "render_html", return_value="<p>All quiet.</p>"),
+            patch.object(digest, "DIGEST_EMAIL_ENABLED", True, create=True),
+            patch.object(digest, "send_email") as smtp,
+            patch.object(digest.cresset_mirror, "send_digest", AsyncMock()) as mirror,
+        ):
+            asyncio.run(digest.run_digest_once(None))
+        smtp.assert_called_once()
+        mirror.assert_awaited_once()
+
+    def test_daily_digest_reaches_cresset_without_sending_email(self):
         async def post(path, payload):
-            smtp.assert_called_once_with("Mercury daily digest - November 19, 2026", "<p>All quiet.</p>")
+            smtp.assert_not_called()
             self.assertEqual(path, "/v1/events")
             self.assertEqual(payload["fingerprint"], "mercury-digest-2026-11-19")
             return True
@@ -164,11 +178,23 @@ class DigestDeliveryTests(unittest.TestCase):
             patch.object(digest, "build_insights", AsyncMock(return_value="All quiet.")),
             patch.object(digest, "render_html", return_value="<p>All quiet.</p>"),
             patch.object(digest, "send_email") as smtp,
+            patch.object(digest, "DIGEST_EMAIL_ENABLED", False, create=True),
             patch.object(digest.cresset_mirror, "delivery_mode", AsyncMock(return_value="cresset")),
             patch.object(digest.cresset_mirror, "_post", AsyncMock(side_effect=post)) as send_copy,
         ):
             asyncio.run(digest.run_digest_once(None))
         send_copy.assert_awaited_once()
+
+    def test_digest_does_not_require_smtp_credentials(self):
+        with (
+            patch.object(digest, "WORKER_LOG_URL", "https://example.test/log"),
+            patch.object(digest, "CF_ACCESS_CLIENT_ID", "id"),
+            patch.object(digest, "CF_ACCESS_CLIENT_SECRET", "secret"),
+            patch.object(digest, "SMTP_USER", None),
+            patch.object(digest, "SMTP_PASSWORD", None),
+            patch.object(digest, "DIGEST_EMAIL_ENABLED", False, create=True),
+        ):
+            self.assertEqual(digest._digest_enabled(), (True, ""))
 
 
 class DigestInsightOutputTests(unittest.TestCase):
