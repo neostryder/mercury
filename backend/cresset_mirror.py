@@ -2,7 +2,7 @@
 
 A proposal becomes a decision with Approve and Discard options and external_ref `mercury:<brief id>:p<N>`, where N is the brief's turn count when the proposal was sent. A flagged-message report becomes a decision with its five options and external_ref `mercury:<brief id>:report`. The digest is posted after the email as a `digest` event whose body is the plain-text email, capped at 8000 characters, with fingerprint `mercury-digest-<date>` so a retry merges into the same event.
 
-Approval prompts and the digest reach Telegram and SMTP first. Flagged-message reports try Cresset first in `cresset` mode and fall back to Telegram on failure. Failed posts are logged as `cresset_mirror_failed`."""
+In `cresset` mode, proposals and flagged-message reports try Cresset first and go to Telegram only if Cresset does not accept them. In `both` mode, proposals reach Telegram first. The digest is posted after the SMTP email step. Failed posts are logged as `cresset_mirror_failed`."""
 import asyncio
 import hashlib
 import hmac
@@ -155,10 +155,10 @@ def report_ref(brief_id: str) -> str:
     return f"mercury:{brief_id}:report"
 
 
-async def ask_proposal(brief_id: str, turn_count: int, text: str) -> None:
-    if await delivery_mode() == "off":
-        return
-    await _post("/v1/decisions", {
+async def ask_proposal(brief_id: str, turn_count: int, text: str, *, mode: str) -> bool:
+    if mode == "off":
+        return False
+    return await _post("/v1/decisions", {
         "project": PROJECT,
         "title": "Mercury proposal needs approval",
         "description": _clip(text, 1000),

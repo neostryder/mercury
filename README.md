@@ -98,7 +98,7 @@ A companion **Thunderbird extension** (`thunderbird/`) lets you flag a
 message and describe how it and similar messages should be handled. The
 judge interprets that brief into a proposed sender-list entry, semantic
 rule, standing custom action, one-time mailbox action, or a combination.
-Nothing persistent is written until the proposal is approved in Telegram.
+Nothing persistent is written until the owner approves the proposal, in Telegram or in Cresset.
 
 ## Providers: what's swappable
 
@@ -348,7 +348,7 @@ sent once a day rather than requiring a visit to check it. See
 signed, installable build of the Thunderbird extension rather than a
 temporary/unpacked one).
 
-Set `MERCURY_DIGEST_EMAIL_ENABLED` to `false` to stop sending the daily digest by email while keeping the configured Cresset digest; it defaults to `true`.
+Set `MERCURY_DIGEST_ENABLED` to `false` to turn off the daily digest completely: Mercury does not build it, and neither the email nor the Cresset copy is sent. To stop only the email and keep posting the digest to Cresset, set `MERCURY_DIGEST_EMAIL_ENABLED` to `false` instead. Both settings default to `true`.
 
 ## Repository layout
 

@@ -4,6 +4,7 @@
 
 ### Added
 
+- [Visible] [Pipeline] **`MERCURY_DIGEST_ENABLED` turns the daily digest on or off.** Set it to `false` and Mercury does not build the digest, so neither the email nor the Cresset copy is sent. It defaults to `true`. To stop only the email, use `MERCURY_DIGEST_EMAIL_ENABLED`.
 - [Visible] [Pipeline] **Approval prompts and flagged-message reports also go to Cresset as decisions.** When Mercury sends a rule or action proposal with Approve and Discard, or a flagged-message report with its five buttons, to Telegram, it also posts a Cresset decision with the same options, so the owner can answer wherever Cresset delivers it first. Answers return as signed POSTs to `/cresset/callback` and run the same code as a Telegram tap, and an old answer cannot approve a newer proposal. The Telegram message still goes out as before, and a failed Cresset send is logged as `cresset_mirror_failed` without affecting it. The mirror is off unless MERCURY_CRESSET_MODE is `both` and CRESSET_URL and CRESSET_MERCURY_TOKEN are set (#141).
 - [Visible] [Pipeline] **The daily digest is also posted to Cresset.** After the digest email goes out by SMTP, Mercury posts the same digest as a `digest` event whose body is the plain-text email, up to 8000 characters. The fingerprint `mercury-digest-<date>` makes a retry merge into the existing event instead of creating a duplicate. A failed post is logged as `cresset_mirror_failed` and does not affect the email. The digest mirror uses the same settings as the approvals mirror (#141).
 - [Visible] [Pipeline] **The dashboard System page has a select box for copying alerts to Cresset.** The new Alerts group sits beside Theme and Animations and reads and writes `/dashboard/api/settings/alerts` with `{"cresset": "off"}` or `{"cresset": "both"}`. The saved choice takes effect at once and overrides the server's starting value.
@@ -12,6 +13,7 @@
 
 ### Changed
 
+- [Visible] [Pipeline] **In `cresset` mode, proposals now go to Cresset alone, as a decision with Approve and Discard buttons.** Telegram gets the proposal only if Cresset does not accept it. The Cresset copy leaves out the conversational sentence that comes before the proposal in Telegram, and it cannot take a free-text reply. Clarifying questions and the results of actions still go to Telegram.
 - [Visible] [Pipeline] **Daily digest email can now be turned off independently of the configured Cresset digest; it remains on by default.**
 
 - [Visible] [Pipeline] **When the guard strips the whole insights paragraph, the digest now shows "This window's figures are in the breakdown tables below." in place of a paragraph of raw counts.** The old fallback repeated the message, bounce, and action counts already shown in the stat cards and breakdown tables, and it skipped the guard. The new text names no figure or comparison and goes through the same guard, and a violation in it is logged as a warning. The "ran ahead of" matcher now covers run, runs, ran, and running and requires a counter such as messages, bounces, or rules as its object, so "ahead of schedule" stays in the email.

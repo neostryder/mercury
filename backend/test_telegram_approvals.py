@@ -4,13 +4,14 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
 os.environ.setdefault("TELEGRAM_CHAT_ID", "test-chat")
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import cresset_mirror
 from approvals import ApprovalStore
 from telegram_approvals import TelegramApprovals
 
@@ -203,6 +204,45 @@ class WebApprovalTests(unittest.TestCase):
         self.assertFalse(asyncio.run(self.telegram.resolve_proposal("missing", "approve")))
         self.assertFalse(asyncio.run(self.telegram.resolve_proposal(brief_id, "maybe")))
         self.assertEqual(self.finalize.await_count, 0)
+
+
+class ProposalGoesToOnePlaceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = Path(__file__).parent / ".test-telegram-one-place-data"
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+        self.temp_dir.mkdir()
+        self.telegram = TelegramApprovals(
+            ApprovalStore(self.temp_dir / "approvals.json"),
+            advance=AsyncMock(return_value={**NO_OP_RESULT, "reply": "Sure.", "action": "UNSUBSCRIBE"}),
+            finalize=AsyncMock(),
+            execute_action=AsyncMock(return_value=("Unsubscribed.", None)),
+            execute_message_decision=AsyncMock(),
+        )
+        self.telegram._send = AsyncMock(return_value=101)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _propose_in(self, mode, taken):
+        ask = AsyncMock(return_value=taken)
+        with patch.object(cresset_mirror, "delivery_mode", AsyncMock(return_value=mode)), patch.object(cresset_mirror, "ask_proposal", ask):
+            asyncio.run(self.telegram.propose_new("Stop these", "From: shop@example.com"))
+        return ask
+
+    def test_cresset_mode_asks_in_cresset_alone_without_the_chat_reply(self):
+        ask = self._propose_in("cresset", True)
+        self.telegram._send.assert_not_awaited()
+        self.assertNotIn("Sure.", ask.await_args.args[2])
+
+    def test_a_question_cresset_does_not_take_goes_to_telegram(self):
+        ask = self._propose_in("cresset", False)
+        self.telegram._send.assert_awaited_once()
+        ask.assert_awaited_once()
+
+    def test_both_mode_sends_to_each(self):
+        ask = self._propose_in("both", True)
+        self.telegram._send.assert_awaited_once()
+        ask.assert_awaited_once()
 
 
 class StaleApprovalCannotBeReplayedTests(unittest.TestCase):
