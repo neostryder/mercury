@@ -162,9 +162,14 @@ class TelegramApprovals:
                 changes, action, caveat,
                 (self._store.get_brief(brief_id).get("message_metadata") or {}).get("recipient_email"),
             )
+            summary = text
             if intro:
                 text = f"{intro}\n\n{text}"
             self._store.append_turn(brief_id, "loremaster", text)
+            turns = len(self._store.get_brief(brief_id).get("history", []))
+            mode = await cresset_mirror.delivery_mode()
+            if mode == "cresset" and await cresset_mirror.ask_proposal(brief_id, turns, summary, mode=mode):
+                return
             keyboard = {
                 "inline_keyboard": [[
                     {"text": "✅ Approve", "callback_data": f"approve:{brief_id}"},
@@ -174,9 +179,8 @@ class TelegramApprovals:
             message_id = await self._send(
                 text + "\n\nTap a button, or reply to THIS message with feedback.", keyboard=keyboard
             )
-            await cresset_mirror.ask_proposal(
-                brief_id, len(self._store.get_brief(brief_id).get("history", [])), text
-            )
+            if mode == "both":
+                await cresset_mirror.ask_proposal(brief_id, turns, summary, mode=mode)
         elif caveat or reply:
             # Nothing proposable, but there's something worth saying - either
             # a direct answer to what the recipient just asked (e.g. whether

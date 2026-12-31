@@ -110,7 +110,7 @@ class TestRunGuardTests(unittest.TestCase):
 
     def test_nothing_is_posted_to_a_live_address_from_a_test_run(self):
         with patch.dict(os.environ, self.LIVE, clear=True),                 patch.object(mirror.httpx, "AsyncClient", side_effect=AssertionError("network used")) as client:
-            asyncio.run(mirror.ask_proposal("ab12", 1, "Approve the new rule?"))
+            asyncio.run(mirror.ask_proposal("ab12", 1, "Approve the new rule?", mode=asyncio.run(mirror.delivery_mode())))
             asyncio.run(mirror.send_digest("Daily digest", "<p>hi</p>", "2026-11-22"))
             client.assert_not_called()
 
@@ -176,7 +176,7 @@ class SendTests(unittest.TestCase):
 
     def test_a_proposal_becomes_a_decision_with_a_callback(self):
         with patch.object(mirror, "_post", AsyncMock(return_value={"id": "d1"})) as post:
-            asyncio.run(mirror.ask_proposal("ab12", 3, "Mercury: standing change proposed"))
+            asyncio.run(mirror.ask_proposal("ab12", 3, "Mercury: standing change proposed", mode="both"))
         path, payload = post.await_args.args
         self.assertEqual(path, "/v1/decisions")
         self.assertEqual(payload["external_ref"], "mercury:ab12:p3")
@@ -206,7 +206,7 @@ class SendTests(unittest.TestCase):
 
     def test_nothing_is_sent_when_off(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(mirror, "_post", AsyncMock()) as post:
-            asyncio.run(mirror.ask_proposal("ab12", 1, "x"))
+            asyncio.run(mirror.ask_proposal("ab12", 1, "x", mode="off"))
             asyncio.run(mirror.ask_report("ab12", "x", False, mode="off"))
             asyncio.run(mirror.send_digest("s", "<p>x</p>", "2026-11-19"))
         post.assert_not_awaited()
@@ -281,7 +281,7 @@ class ApplyCressetAnswerTests(unittest.TestCase):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _proposal(self):
-        with patch.object(mirror, "ask_proposal", AsyncMock()) as ask:
+        with patch.object(mirror, "delivery_mode", AsyncMock(return_value="both")), patch.object(mirror, "ask_proposal", AsyncMock()) as ask:
             brief_id, _, _ = asyncio.run(self.telegram.propose_new("Whitelist them", "From: a@b.example"))
         return brief_id, ask.await_args.args
 
@@ -290,21 +290,6 @@ class ApplyCressetAnswerTests(unittest.TestCase):
         self.assertEqual(args[0], brief_id)
         self.assertEqual(args[1], len(self.store.get_brief(brief_id)["history"]))
         self.assertIn("standing change", args[2])
-
-    def test_cresset_mode_keeps_the_telegram_approval_buttons(self):
-        async def post(path, payload):
-            self.telegram._send.assert_awaited_once()
-            return True
-
-        with (
-            patch.object(mirror, "delivery_mode", AsyncMock(return_value="cresset")),
-            patch.object(mirror, "_post", AsyncMock(side_effect=post)) as send_copy,
-        ):
-            brief_id, _, _ = asyncio.run(self.telegram.propose_new("Whitelist them", "From: a@b.example"))
-
-        buttons = self.telegram._send.await_args.kwargs["keyboard"]["inline_keyboard"][0]
-        self.assertEqual([button["callback_data"] for button in buttons], [f"approve:{brief_id}", f"discard:{brief_id}"])
-        send_copy.assert_awaited_once()
 
     def _send_report_with_hub(self, mode, outcome=204):
         calls = []

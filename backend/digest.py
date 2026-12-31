@@ -60,6 +60,7 @@ CF_ACCESS_CLIENT_ID = _access_credential("MERCURY_DIGEST_ID")
 CF_ACCESS_CLIENT_SECRET = _access_credential("MERCURY_DIGEST_SECRET")
 SMTP_USER = os.environ.get("MERCURY_DIGEST_SMTP_USER")
 SMTP_PASSWORD = os.environ.get("MERCURY_DIGEST_SMTP_PASSWORD")
+DIGEST_ENABLED = os.environ.get("MERCURY_DIGEST_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 DIGEST_EMAIL_ENABLED = os.environ.get("MERCURY_DIGEST_EMAIL_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 
 SMTP_HOST = "smtp.forwardemail.net"
@@ -1086,6 +1087,9 @@ async def run_digest_once(judge: Judge) -> None:
 
 
 async def run_forever(judge: Judge) -> None:
+    if not DIGEST_ENABLED:
+        logger.info("Daily digest turned off with MERCURY_DIGEST_ENABLED")
+        return
     enabled, reason = _digest_enabled()
     if not enabled:
         logger.warning("Daily digest disabled: environment variables %s", reason)
